@@ -1,0 +1,296 @@
+import type { Request, Response, NextFunction } from 'express';
+import jwt from 'jsonwebtoken';
+import { Workspace } from '../models/Workspace.ts';
+import { User } from '../models/User.ts';
+import type { AuthPayload } from '../middlewares/authMiddleware.ts';
+
+// دالة مساعدة لتوليد توكين JWT
+const signToken = (payload: AuthPayload): string => {
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+        throw new Error('JWT_SECRET is missing in environment variables');
+    }
+    return jwt.sign(payload, secret, { expiresIn: '7d' });
+};
+
+// دالة وقائية للتحقق من أن المدخل نص نظيف (منع NoSQL Injection)
+const isCleanString = (val: unknown): val is string =>
+    typeof val === 'string' && val.trim().length > 0;
+
+const isStrongPassword = (pwd: string): boolean =>
+    pwd.length >= 8 && /[a-zA-Z\u0600-\u06FF]/.test(pwd) && /\d/.test(pwd);
+
+
+// للتحقق من نوع النشاط
+const ALLOWED_INDUSTRIES = ['real_estate', 'ecommerce', 'legal', 'general'] as const;
+type IndustryType = (typeof ALLOWED_INDUSTRIES)[number];
+
+const isValidIndustry = (val: unknown): val is IndustryType =>
+    typeof val === 'string' && ALLOWED_INDUSTRIES.includes(val as IndustryType);
+
+/**
+ * 1. تسجيل مكتب عقاري جديد + حساب مدير المكتب (Admin)
+ */
+export const registerWorkspace = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+): Promise<void> => {
+    try {
+        const { workspaceName, industry, adminName, email, password } = req.body;
+
+        if (
+            !isCleanString(workspaceName) ||
+            !isCleanString(adminName) ||
+            !isCleanString(email) ||
+            !isCleanString(password)
+        ) {
+            res.status(400).json({
+                status: 'error',
+                message: 'يرجى إدخال اسم المكتب، اسم المدير، البريد الإلكتروني، وكلمة المرور بشكل صحيح.',
+            });
+            return;
+        }
+
+        if (!isStrongPassword(password)) {
+            res.status(400).json({
+                status: 'error',
+                message: 'كلمة المرور يجب أن تكون 8 خانات على الأقل وتحتوي على حروف وأرقام.',
+            });
+            return;
+        }
+
+        // التحقق من عدم تكرار البريد الإلكتروني
+        const existingUser = await User.findOne({ email: email.toLowerCase().trim() });
+        if (existingUser) {
+            res.status(409).json({
+                status: 'error',
+                message: 'هذا البريد الإلكتروني مسجل بالفعل.',
+            });
+            return;
+        }
+
+        // إنشاء المكتب بفترة تجريبية 14 يوماً
+        const workspace = await Workspace.create({
+            name: workspaceName.trim(),
+            industry: isValidIndustry(industry) ? industry : 'real_estate',
+        });
+
+        // إنشاء حساب مدير المكتب (Admin)
+        const user = await User.create({
+            name: adminName.trim(),
+            email: email.toLowerCase().trim(),
+            password,
+            role: 'admin',
+            workspaceId: workspace._id,
+        });
+
+        const token = signToken({
+            userId: String(user._id),
+            workspaceId: String(workspace._id),
+            role: user.role,
+        });
+
+        res.status(201).json({
+            status: 'success',
+            token,
+            user: {
+                id: user._id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+            },
+            workspace: {
+                id: workspace._id,
+                name: workspace.name,
+                industry: workspace.industry,
+                plan: workspace.plan,
+                expiresAt: workspace.expiresAt,
+            },
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * 2. تسجيل الدخول للمدير أو موظف المبيعات
+ */
+export const login = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+): Promise<void> => {
+    try {
+        const { email, password } = req.body;
+
+        if (!isCleanString(email) || !isCleanString(password)) {
+            res.status(400).json({
+                status: 'error',
+                message: 'يرجى إدخال البريد الإلكتروني وكلمة المرور.',
+            });
+            return;
+        }
+
+        const user = await User.findOne({ email: email.toLowerCase().trim() }).select('+password');
+        if (!user || !(await user.comparePassword(password))) {
+            res.status(401).json({
+                status: 'error',
+                message: 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
+            });
+            return;
+        }
+
+        const workspace = await Workspace.findById(user.workspaceId);
+        if (!workspace) {
+            res.status(404).json({
+                status: 'error',
+                message: 'لم يتم العثور على المكتب المرتبط بهذا الحساب.',
+            });
+            return;
+        }
+
+        if (new Date() > new Date(workspace.expiresAt)) {
+            res.status(403).json({
+                status: 'error',
+                message: 'انتهت الفترة التجريبية أو الاشتراك الشهري للمكتب، يرجى التجديد للمتابعة.',
+            });
+            return;
+        }
+
+        const token = signToken({
+            userId: String(user._id),
+            workspaceId: String(workspace._id),
+            role: user.role,
+        });
+
+        res.json({
+            status: 'success',
+            token,
+            user: {
+                id: user._id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+            },
+            workspace: {
+                id: workspace._id,
+                name: workspace.name,
+                industry: workspace.industry,
+                plan: workspace.plan,
+                expiresAt: workspace.expiresAt,
+            },
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * 3. إضافة موظف مبيعات جديد داخل نفس المكتب (متاح للمدير Admin فقط)
+ */
+export const addAgent = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+): Promise<void> => {
+    try {
+        const { name, email, password } = req.body;
+        const workspaceId = req.user?.workspaceId;
+
+        if (!workspaceId) {
+            res.status(401).json({
+                status: 'error',
+                message: 'غير مصرح لك بالوصول، يرجى تسجيل الدخول مجدداً.',
+            });
+            return;
+        }
+
+
+        if (!isCleanString(name) || !isCleanString(email) || !isCleanString(password)) {
+            res.status(400).json({
+                status: 'error',
+                message: 'يرجى إدخال اسم الموظف، البريد الإلكتروني، وكلمة المرور.',
+            });
+            return;
+        }
+
+        if (!isStrongPassword(password)) {
+            res.status(400).json({
+                status: 'error',
+                message: 'كلمة المرور يجب أن تكون 8 خانات على الأقل وتحتوي على حروف وأرقام.',
+            });
+            return;
+        }
+        
+        const existingUser = await User.findOne({ email: email.toLowerCase().trim() });
+        if (existingUser) {
+            res.status(409).json({
+                status: 'error',
+                message: 'هذا البريد الإلكتروني مستخدم بالفعل.',
+            });
+            return;
+        }
+
+        const agent = await User.create({
+            name: name.trim(),
+            email: email.toLowerCase().trim(),
+            password,
+            role: 'agent',
+            workspaceId,
+        });
+
+        res.status(201).json({
+            status: 'success',
+            agent: {
+                id: agent._id,
+                name: agent.name,
+                email: agent.email,
+                role: agent.role,
+            },
+        });
+    } catch (error) {
+        next(error);
+    }
+};
+
+/**
+ * 4. جلب بيانات المستخدم الحالي والمكتب
+ */
+export const getMe = async (
+    req: Request,
+    res: Response,
+    next: NextFunction
+): Promise<void> => {
+    try {
+        const user = await User.findById(req.user?.userId);
+        const workspace = await Workspace.findById(req.user?.workspaceId);
+
+        if (!user || !workspace) {
+            res.status(404).json({
+                status: 'error',
+                message: 'الحساب غير موجود.',
+            });
+            return;
+        }
+
+        res.json({
+            status: 'success',
+            user: {
+                id: user._id,
+                name: user.name,
+                email: user.email,
+                role: user.role,
+            },
+            workspace: {
+                id: workspace._id,
+                name: workspace.name,
+                industry: workspace.industry,
+                plan: workspace.plan,
+                expiresAt: workspace.expiresAt,
+            },
+        });
+    } catch (error) {
+        next(error);
+    }
+};

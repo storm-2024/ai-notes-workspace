@@ -1,18 +1,43 @@
 import { Server as HttpServer } from 'http';
-import { Server as SocketIOServer } from 'socket.io';
+import { Server } from 'socket.io';
+import jwt from 'jsonwebtoken';
+import type { AuthPayload } from '../middlewares/authMiddleware.ts';
 
-let io: SocketIOServer;
+let io: Server;
 
-export const initSocket = (httpServer: HttpServer): SocketIOServer => {
-  io = new SocketIOServer(httpServer, {
+export const initSocket = (httpServer: HttpServer): Server => {
+  io = new Server(httpServer, {
     cors: {
       origin: process.env.CLIENT_URL || 'http://localhost:5173',
-      methods: ['GET', 'POST'],
+      methods: ['GET', 'POST', 'PUT', 'DELETE'],
     },
   });
 
+  // وسيط مصادقة WebSockets قبل السماح بالاتصال
+  io.use((socket, next) => {
+    try {
+      const token = socket.handshake.auth?.token;
+      const secret = process.env.JWT_SECRET;
+
+      if (!token || !secret) {
+        return next(new Error('Authentication error: Token missing'));
+      }
+
+      const decoded = jwt.verify(token, secret) as AuthPayload;
+      socket.data.user = decoded;
+      next();
+    } catch {
+      next(new Error('Authentication error: Invalid token'));
+    }
+  });
+
   io.on('connection', (socket) => {
-    console.log(`Client connected: ${socket.id}`);
+    const workspaceId = socket.data.user?.workspaceId;
+    if (workspaceId) {
+      // عزل كل موظف في غرفة خاصة بمكتبه فقط
+      socket.join(workspaceId);
+      console.log(`Client ${socket.id} joined workspace room: ${workspaceId}`);
+    }
 
     socket.on('disconnect', () => {
       console.log(`Client disconnected: ${socket.id}`);
@@ -22,8 +47,7 @@ export const initSocket = (httpServer: HttpServer): SocketIOServer => {
   return io;
 };
 
-// دالة مساعدة لاستدعاء كائن io بأمان من أي طبقة في النظام
-export const getIO = (): SocketIOServer => {
+export const getIO = (): Server => {
   if (!io) {
     throw new Error('Socket.io has not been initialized!');
   }
