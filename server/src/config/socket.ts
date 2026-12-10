@@ -7,8 +7,20 @@ let io: Server;
 
 export const initSocket = (httpServer: HttpServer): Server => {
   io = new Server(httpServer, {
-    cors: {
-      origin: process.env.CLIENT_URL || 'http://localhost:5173',
+ cors: {
+      origin: (origin, callback) => {
+        const mainClient = process.env.CLIENT_URL || 'http://localhost:5173';
+        const isProjectPreview =
+          typeof origin === 'string' &&
+          origin.startsWith('https://ai-notes-workspace-') &&
+          origin.endsWith('.vercel.app');
+
+        if (!origin || origin === mainClient || isProjectPreview) {
+          callback(null, true);
+        } else {
+          callback(new Error('Not allowed by CORS'));
+        }
+      },
       methods: ['GET', 'POST', 'PUT', 'DELETE'],
     },
   });

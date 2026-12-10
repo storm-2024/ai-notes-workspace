@@ -26,9 +26,27 @@ initSocket(httpServer);
 
 // 2. وسائط الأمان والحماية
 app.use(helmet());
-app.use(cors({
-  origin: process.env.CLIENT_URL || 'http://localhost:5173',
-}));
+
+// إعداد CORS للسماح بالطلبات من العميل الرئيسي وبيئات المعاينة
+const allowedOrigin = (
+  origin: string | undefined,
+  callback: (err: Error | null, allow?: boolean) => void
+) => {
+  const mainClient = process.env.CLIENT_URL || 'http://localhost:5173';
+  const isProjectPreview =
+    typeof origin === 'string' &&
+    origin.startsWith('https://ai-notes-workspace-') &&
+    origin.endsWith('.vercel.app');
+
+  if (!origin || origin === mainClient || isProjectPreview) {
+    callback(null, true);
+  } else {
+    callback(new Error('Not allowed by CORS'));
+  }
+};
+
+app.use(cors({ origin: allowedOrigin }));
+
 app.use(express.json({ limit: '10kb' }));
 
 // تحديد معدل الطلبات العام
