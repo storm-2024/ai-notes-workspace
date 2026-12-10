@@ -3,6 +3,7 @@ import { io } from 'socket.io-client';
 import { useAuth } from '../context/AuthContext';
 import { PropertyCard, type PropertyItem } from '../components/PropertyCard';
 import { TeamManagement } from '../components/TeamManagement';
+import { ExcelImport } from '../components/ExcelImport';
 
 interface SpeechRecognitionResultLike {
   results?: ArrayLike<ArrayLike<{ transcript?: string }>>;
@@ -28,6 +29,7 @@ export const DashboardPage: React.FC = () => {
   const [loadingProps, setLoadingProps] = useState(true);
   const [activeTab, setActiveTab] = useState<'search' | 'inventory' | 'add' | 'team'>('search');
 
+  // حالة البحث الهجين والصوتي
   const [question, setQuestion] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
   const [filterDistrict, setFilterDistrict] = useState('');
@@ -38,6 +40,7 @@ export const DashboardPage: React.FC = () => {
   const [aiSources, setAiSources] = useState<PropertyItem[]>([]);
   const [searchError, setSearchError] = useState('');
 
+  // حالة إضافة وحدة جديدة (يدوياً أو بالإملاء الصوتي)
   const [title, setTitle] = useState('');
   const [propertyType, setPropertyType] = useState<
     'apartment' | 'villa' | 'commercial' | 'land' | 'other'
@@ -48,6 +51,8 @@ export const DashboardPage: React.FC = () => {
   const [publicDescription, setPublicDescription] = useState('');
   const [privateNotes, setPrivateNotes] = useState('');
   const [savingProp, setSavingProp] = useState(false);
+  const [isDictatingProp, setIsDictatingProp] = useState(false);
+  const [parsingVoiceProp, setParsingVoiceProp] = useState(false);
   const [formMessage, setFormMessage] = useState('');
 
   useEffect(() => {
@@ -121,6 +126,7 @@ export const DashboardPage: React.FC = () => {
     };
   }, [token, apiUrl]);
 
+  // البحث الصوتي في المخزون
   const handleVoiceSearch = () => {
     const speechWindow = window as unknown as {
       SpeechRecognition?: SpeechRecognitionConstructor;
@@ -153,6 +159,78 @@ export const DashboardPage: React.FC = () => {
     recognition.start();
   };
 
+  // الإملاء الصوتي الذكي لتعبئة حقول الوحدة تلقائياً
+  const handleVoiceDictateProperty = () => {
+    const speechWindow = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionConstructor;
+      webkitSpeechRecognition?: SpeechRecognitionConstructor;
+    };
+    const SpeechRecognitionAPI =
+      speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+
+    if (!SpeechRecognitionAPI) {
+      setFormMessage('❌ متصفحك الحالي لا يدعم الإدخال الصوتي.');
+      return;
+    }
+
+    const recognition = new SpeechRecognitionAPI();
+    recognition.lang = 'ar-EG';
+    recognition.interimResults = false;
+
+    recognition.onstart = () => {
+      setIsDictatingProp(true);
+      setFormMessage('🎙️ تحدث الآن بمواصفات الوحدة (النوع، الحي، المساحة، السعر، التفاصيل)...');
+    };
+
+    recognition.onresult = async (event) => {
+      const transcript = event.results?.[0]?.[0]?.transcript;
+      if (!transcript || !token) return;
+
+      setParsingVoiceProp(true);
+      setFormMessage('🤖 جاري تحليل كلامك وتوزيع البيانات في الحقول...');
+
+      try {
+        const res = await fetch(`${apiUrl}/api/properties/parse-voice`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ transcript }),
+        });
+
+        const result = await res.json();
+        if (res.ok && result.status === 'success') {
+          const parsed = result.data;
+          if (parsed.title) setTitle(String(parsed.title));
+          if (parsed.propertyType) setPropertyType(parsed.propertyType);
+          if (parsed.district) setDistrict(String(parsed.district));
+          if (parsed.area) setArea(String(parsed.area));
+          if (parsed.price) setPrice(String(parsed.price));
+          if (parsed.publicDescription) setPublicDescription(String(parsed.publicDescription));
+          if (parsed.privateNotes) setPrivateNotes(String(parsed.privateNotes));
+          setFormMessage('✅ تم تفريغ البيانات بنجاح! راجعها ثم اضغط حفظ الوحدة.');
+        } else {
+          setFormMessage(`❌ ${result.message || 'تعذر تحليل الصوت.'}`);
+        }
+      } catch {
+        setFormMessage('❌ خطأ في الاتصال بالخادم أثناء تحليل الصوت.');
+      } finally {
+        setParsingVoiceProp(false);
+      }
+    };
+
+    recognition.onerror = () => {
+      setIsDictatingProp(false);
+      setFormMessage('❌ تعذر التقاط الصوت، تأكد من صلاحية الميكروفون.');
+    };
+
+    recognition.onend = () => {
+      setIsDictatingProp(false);
+    };
+
+    recognition.start();
+  };
   const handleAskAI = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!question.trim() || !token) return;
@@ -277,9 +355,10 @@ export const DashboardPage: React.FC = () => {
 
   const isAdmin = user?.role === 'admin';
   const tabClass = (tab: typeof activeTab) =>
-    `py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition ${activeTab === tab
-      ? 'bg-slate-900 text-white shadow'
-      : 'text-slate-600 hover:bg-slate-100'
+    `py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition ${
+      activeTab === tab
+        ? 'bg-slate-900 text-white shadow'
+        : 'text-slate-600 hover:bg-slate-100'
     }`;
 
   return (
@@ -299,8 +378,9 @@ export const DashboardPage: React.FC = () => {
                 <span>•</span>
                 <span className="inline-flex items-center gap-1">
                   <span
-                    className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'
-                      }`}
+                    className={`w-2 h-2 rounded-full ${
+                      isConnected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'
+                    }`}
                   />
                   {isConnected ? 'متصل لحظياً' : 'غير متصل'}
                 </span>
@@ -319,12 +399,16 @@ export const DashboardPage: React.FC = () => {
       </header>
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-5">
-        <div className={`grid ${isAdmin ? 'grid-cols-4' : 'grid-cols-3'} gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm mb-5`}>
+        <div
+          className={`grid ${
+            isAdmin ? 'grid-cols-4' : 'grid-cols-3'
+          } gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm mb-5`}
+        >
           <button type="button" onClick={() => setActiveTab('search')} className={tabClass('search')}>
             🤖 المساعد الذكي
           </button>
           <button type="button" onClick={() => setActiveTab('inventory')} className={tabClass('inventory')}>
-            📋 المخزون
+            📋 المخزون ({properties.length})
           </button>
           <button type="button" onClick={() => setActiveTab('add')} className={tabClass('add')}>
             ➕ إضافة وحدة
@@ -353,14 +437,15 @@ export const DashboardPage: React.FC = () => {
                   <input
                     value={question}
                     onChange={(event) => setQuestion(event.target.value)}
-                    placeholder="مثال: شقة في المعادي بميزانية معينة"
+                    placeholder="مثال: شقة في حي الأزهر في حدود 2 مليون..."
                     className="flex-1 min-w-0 rounded-xl border border-slate-300 px-3 py-2.5 text-sm focus:border-slate-600 focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={handleVoiceSearch}
-                    className={`shrink-0 rounded-xl px-3 text-lg ${isListening ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'
-                      }`}
+                    className={`shrink-0 rounded-xl px-3 text-lg ${
+                      isListening ? 'bg-rose-100 text-rose-700 animate-pulse' : 'bg-slate-100 text-slate-700'
+                    }`}
                     aria-label="بحث صوتي"
                   >
                     🎙️
@@ -452,23 +537,90 @@ export const DashboardPage: React.FC = () => {
 
         {activeTab === 'add' && (
           <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
+            {isAdmin && (
+              <ExcelImport onComplete={() => setActiveTab('inventory')} />
+            )}
             <h2 className="text-base font-bold mb-4">إضافة وحدة عقارية</h2>
             <form onSubmit={handleCreateProperty} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <input value={title} onChange={(event) => setTitle(event.target.value)} required placeholder="اسم الوحدة" className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
-              <select value={propertyType} onChange={(event) => setPropertyType(event.target.value as typeof propertyType)} className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm">
+              <button
+                type="button"
+                onClick={handleVoiceDictateProperty}
+                disabled={isDictatingProp || parsingVoiceProp}
+                className={`sm:col-span-2 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
+                  isDictatingProp
+                    ? 'bg-rose-600 text-white animate-pulse'
+                    : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm'
+                } disabled:cursor-not-allowed disabled:opacity-50`}
+              >
+                🎙️{' '}
+                {isDictatingProp
+                  ? 'جاري الاستماع...'
+                  : parsingVoiceProp
+                    ? 'جاري التفريغ...'
+                    : 'إملاء بيانات الوحدة بالصوت'}
+              </button>
+              <input
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                required
+                placeholder="اسم الوحدة"
+                className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+              />
+              <select
+                value={propertyType}
+                onChange={(event) => setPropertyType(event.target.value as typeof propertyType)}
+                className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+              >
                 <option value="apartment">شقة</option>
                 <option value="villa">فيلا</option>
                 <option value="commercial">تجاري / إداري</option>
                 <option value="land">أرض</option>
                 <option value="other">أخرى</option>
               </select>
-              <input value={district} onChange={(event) => setDistrict(event.target.value)} required placeholder="المنطقة" className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
-              <input type="number" value={area} onChange={(event) => setArea(event.target.value)} required min="0" placeholder="المساحة بالمتر" className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
-              <input type="number" value={price} onChange={(event) => setPrice(event.target.value)} required min="0" placeholder="السعر" className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
-              <textarea value={publicDescription} onChange={(event) => setPublicDescription(event.target.value)} required placeholder="الوصف المعلن" className="sm:col-span-2 min-h-24 rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
-              <textarea value={privateNotes} onChange={(event) => setPrivateNotes(event.target.value)} placeholder="ملاحظات داخلية خاصة بالمكتب" className="sm:col-span-2 min-h-20 rounded-xl border border-slate-300 px-3 py-2.5 text-sm" />
+              <input
+                value={district}
+                onChange={(event) => setDistrict(event.target.value)}
+                required
+                placeholder="المنطقة"
+                className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+              />
+              <input
+                type="number"
+                value={area}
+                onChange={(event) => setArea(event.target.value)}
+                required
+                min="0"
+                placeholder="المساحة بالمتر"
+                className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+              />
+              <input
+                type="number"
+                value={price}
+                onChange={(event) => setPrice(event.target.value)}
+                required
+                min="0"
+                placeholder="السعر"
+                className="rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+              />
+              <textarea
+                value={publicDescription}
+                onChange={(event) => setPublicDescription(event.target.value)}
+                required
+                placeholder="الوصف المعلن"
+                className="sm:col-span-2 min-h-24 rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+              />
+              <textarea
+                value={privateNotes}
+                onChange={(event) => setPrivateNotes(event.target.value)}
+                placeholder="ملاحظات داخلية خاصة بالمكتب"
+                className="sm:col-span-2 min-h-20 rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
+              />
               {formMessage && <p className="sm:col-span-2 text-sm">{formMessage}</p>}
-              <button type="submit" disabled={savingProp} className="sm:col-span-2 rounded-xl bg-slate-900 py-2.5 text-sm font-bold text-white disabled:opacity-50">
+              <button
+                type="submit"
+                disabled={savingProp}
+                className="sm:col-span-2 rounded-xl bg-slate-900 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+              >
                 {savingProp ? 'جارٍ الحفظ...' : 'حفظ الوحدة'}
               </button>
             </form>

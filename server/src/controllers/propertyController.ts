@@ -2,7 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
 import { Property } from '../models/Property.ts';
 import { Workspace } from '../models/Workspace.ts';
-import { generateEmbedding, generateAnswer } from '../services/aiService.ts';
+import { generateEmbedding, generateAnswer, extractStructuredJson } from '../services/aiService.ts';
 import { getIO } from '../config/socket.ts';
 
 const DAILY_TRIAL_QUERY_LIMIT = 50; // حد الاستعلامات الذكية اليومية لحماية الباقة المجانية
@@ -335,3 +335,46 @@ export const askPropertyAssistant = async (
         next(error);
     }
 };
+
+
+/**
+ * 6. تحليل وصف صوتي/نصي حر وتفريغه في حقول الوحدة العقارية تلقائياً
+ */
+export const parseVoiceProperty = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { transcript } = req.body;
+    if (!transcript || typeof transcript !== 'string') {
+      res.status(400).json({ status: 'error', message: 'يرجى إرسال النص المنطوق.' });
+      return;
+    }
+
+    const prompt = `استخرج بيانات الوحدة العقارية من النص التالي وأعدها بصيغة JSON فقط بدون أي نص إضافي أو علامات markdown:
+{
+  "title": "عنوان مختصر وجذاب للوحدة",
+  "propertyType": "apartment أو villa أو commercial أو land أو other",
+  "district": "اسم الحي أو المنطقة",
+  "area": رقم المساحة بالمتر المربع فقط,
+  "price": رقم السعر المعلن بالجنيه فقط,
+  "publicDescription": "المواصفات المعلنة للعميل",
+  "privateNotes": "الأسرار الداخلية مثل أقل سعر نهائي أو رقم المالك أو العمولة إن وجدت"
+}
+النص المنطوق: "${transcript}"`;
+
+    const rawResponse = await extractStructuredJson(prompt);
+    const jsonMatch = rawResponse.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+      res.status(422).json({ status: 'error', message: 'تعذر استخراج البيانات، حاول التحدث بوضوح أكثر.' });
+      return;
+    }
+
+    const parsedData = JSON.parse(jsonMatch[0]);
+    res.json({ status: 'success', data: parsedData });
+  } catch (error) {
+    next(error);
+  }
+};
+

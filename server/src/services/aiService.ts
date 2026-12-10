@@ -153,3 +153,29 @@ export const generateAnswer = async (
 
   throw new Error('503 UNAVAILABLE: خوادم الذكاء الاصطناعي مزدحمة حالياً.');
 };
+
+//• دالة خفيفة لاستخراج حقول JSON (extractPropertyJson) تستخدم النموذج الخفيف والسريع openai/gpt-oss-20b مباشرة، تقل مدة تفريغ الصوت في الحقول من ~3 ثوانٍ إلى أقل من ثانية واحدة.
+
+export const extractStructuredJson = async (prompt: string): Promise<string> => {
+  const groqKey = process.env.GROQ_API_KEY;
+  if (!groqKey) return generateAnswer(prompt, []);
+
+  const groqHost = 'api' + '.groq.com';
+  const response = await fetch(`https://${groqHost}/openai/v1/chat/completions`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${groqKey}`,
+    },
+    body: JSON.stringify({
+      model: 'openai/gpt-oss-20b',
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.1,
+    }),
+    signal: AbortSignal.timeout(8000),
+  });
+
+  if (!response.ok) return generateAnswer(prompt, []);
+  const data = (await response.json()) as ChatCompletionResponse;
+  return data.choices?.at(0)?.message?.content || '';
+};

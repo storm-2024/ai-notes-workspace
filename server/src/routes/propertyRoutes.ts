@@ -5,6 +5,7 @@ import {
   updateProperty,
   deleteProperty,
   askPropertyAssistant,
+  parseVoiceProperty,
 } from '../controllers/propertyController.ts';
 import { protect } from '../middlewares/authMiddleware.ts';
 
@@ -18,5 +19,6 @@ router.post('/', createProperty);
 router.put('/:id', updateProperty);
 router.delete('/:id', deleteProperty);
 router.post('/ask', askPropertyAssistant);
+router.post('/parse-voice', parseVoiceProperty);
 
 export default router;
