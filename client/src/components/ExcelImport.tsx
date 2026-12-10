@@ -7,47 +7,87 @@ export const ExcelImport: React.FC<{ onComplete: () => void }> = ({ onComplete }
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [statusMsg, setStatusMsg] = useState('');
 
-  // تحميل قالب Excel نموذجي للمدير (مع استيراد ديناميكي للمكتبة)
+  // تحميل قالب Excel (.xlsx) أصلي وحديث عبر exceljs
   const handleDownloadTemplate = async () => {
-    const XLSX = await import('xlsx');
-    const sampleRows = [
-      {
-        title: 'شقة 150م واجهة بحرية',
-        propertyType: 'apartment',
-        district: 'حي الأزهر',
-        area: 150,
-        price: 1850000,
-        publicDescription: 'الدور الرابع، 3 غرف نوم، تشطيب سوبر لوكس، أسانسير يعمل',
-        privateNotes: 'أقل سعر 1,750,000 كاش - المالك أ. محمود 01000000000',
-      },
+    const ExcelJS = await import('exceljs');
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Properties');
+
+    sheet.columns = [
+      { header: 'title', key: 'title', width: 28 },
+      { header: 'propertyType', key: 'propertyType', width: 15 },
+      { header: 'district', key: 'district', width: 18 },
+      { header: 'area', key: 'area', width: 12 },
+      { header: 'price', key: 'price', width: 15 },
+      { header: 'publicDescription', key: 'publicDescription', width: 45 },
+      { header: 'privateNotes', key: 'privateNotes', width: 40 },
     ];
-    const worksheet = XLSX.utils.json_to_sheet(sampleRows);
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, 'Properties');
-    XLSX.writeFile(workbook, 'aqari_template.xlsx');
+
+    sheet.addRow({
+      title: 'شقة 150م واجهة بحرية',
+      propertyType: 'apartment',
+      district: 'حي الأزهر',
+      area: 150,
+      price: 1850000,
+      publicDescription: 'الدور الرابع، 3 غرف نوم، تشطيب سوبر لوكس، أسانسير يعمل',
+      privateNotes: 'أقل سعر 1750000 كاش - المالك أ. محمود 01000000000',
+    });
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'aqari_template.xlsx';
+    link.click();
+    URL.revokeObjectURL(url);
   };
 
+  // قراءة ملف CSV أو XLSX بمرونة كاملة
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !token) return;
 
     setImporting(true);
-    setStatusMsg('جاري تحميل أداة Excel وقراءة الملف...');
+    setStatusMsg('جاري تحليل الملف...');
 
     try {
-      const XLSX = await import('xlsx');
-      const buffer = await file.arrayBuffer();
-      const workbook = XLSX.read(buffer);
-      const firstSheetName = workbook.SheetNames.at(0);
+      const rows: Array<Record<string, unknown>> = [];
 
-      if (!firstSheetName) {
-        setStatusMsg('❌ الملف لا يحتوي على أي صفحات بيانات.');
-        setImporting(false);
-        return;
+      if (file.name.toLowerCase().endsWith('.csv')) {
+        const text = await file.text();
+        const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
+        const headers = lines[0]?.split(',').map((h) => h.trim()) || [];
+        for (let i = 1; i < lines.length; i++) {
+          const vals = lines[i].split(',').map((v) => v.trim());
+          const obj: Record<string, unknown> = {};
+          headers.forEach((h, idx) => (obj[h] = vals[idx] || ''));
+          rows.push(obj);
+        }
+      } else {
+        const ExcelJS = await import('exceljs');
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(await file.arrayBuffer());
+        const sheet = workbook.worksheets[0];
+        const headers: string[] = [];
+
+        sheet?.eachRow((row, rowNumber) => {
+          if (rowNumber === 1) {
+            row.eachCell((cell, colNumber) => {
+              headers[colNumber] = String(cell.value || '').trim();
+            });
+          } else {
+            const obj: Record<string, unknown> = {};
+            row.eachCell((cell, colNumber) => {
+              const key = headers[colNumber];
+              if (key) obj[key] = cell.value;
+            });
+            rows.push(obj);
+          }
+        });
       }
-
-      const firstSheet = workbook.Sheets[firstSheetName];
-      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(firstSheet);
 
       if (rows.length === 0) {
         setStatusMsg('❌ الملف فارغ.');
@@ -59,9 +99,7 @@ export const ExcelImport: React.FC<{ onComplete: () => void }> = ({ onComplete }
       let successCount = 0;
 
       for (let i = 0; i < rows.length; i++) {
-        const row = rows.at(i);
-        if (!row) continue;
-
+        const row = rows[i];
         setProgress({ current: i + 1, total: rows.length });
 
         const res = await fetch(`${apiUrl}/api/properties`, {
@@ -82,7 +120,6 @@ export const ExcelImport: React.FC<{ onComplete: () => void }> = ({ onComplete }
         });
 
         if (res.ok) successCount++;
-        // مهلة 1.5 ثانية بين كل وحدة لحماية حدود Gemini المجانية
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }
 
@@ -100,15 +137,15 @@ export const ExcelImport: React.FC<{ onComplete: () => void }> = ({ onComplete }
     <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 mb-5">
       <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
         <div>
-          <h3 className="font-bold text-sm text-slate-900">📊 استيراد مخزون كامل من ملف Excel</h3>
-          <p className="text-xs text-slate-500">ارفع عشرات الوحدات دفعة واحدة وسيتم فهرستها تلقائياً</p>
+          <h3 className="font-bold text-sm text-slate-900">📊 استيراد مخزون كامل (Excel / CSV)</h3>
+          <p className="text-xs text-slate-500">يدعم ملفات .xlsx الأصلية وملفات .csv لفهرسة الوحدات دفعة واحدة</p>
         </div>
         <button
           type="button"
           onClick={handleDownloadTemplate}
           className="px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 rounded-xl text-xs font-bold text-slate-700"
         >
-          ⬇️ تحميل قالب Excel جاهز
+          ⬇️ تحميل قالب Excel (.xlsx)
         </button>
       </div>
 
@@ -116,11 +153,11 @@ export const ExcelImport: React.FC<{ onComplete: () => void }> = ({ onComplete }
         <span>
           {importing
             ? `جاري استيراد الوحدة ${progress.current} من ${progress.total}...`
-            : '📁 اضغط لاختيار ملف Excel (.xlsx / .csv)'}
+            : '📁 اضغط لاختيار ملف Excel (.xlsx أو .csv)'}
         </span>
         <input
           type="file"
-          accept=".xlsx,.xls,.csv"
+          accept=".xlsx,.csv"
           disabled={importing}
           onChange={handleFileUpload}
           className="hidden"
