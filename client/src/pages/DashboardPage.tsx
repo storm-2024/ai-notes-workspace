@@ -355,10 +355,9 @@ export const DashboardPage: React.FC = () => {
 
   const isAdmin = user?.role === 'admin';
   const tabClass = (tab: typeof activeTab) =>
-    `py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition ${
-      activeTab === tab
-        ? 'bg-slate-900 text-white shadow'
-        : 'text-slate-600 hover:bg-slate-100'
+    `py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition ${activeTab === tab
+      ? 'bg-slate-900 text-white shadow'
+      : 'text-slate-600 hover:bg-slate-100'
     }`;
 
   return (
@@ -378,9 +377,8 @@ export const DashboardPage: React.FC = () => {
                 <span>•</span>
                 <span className="inline-flex items-center gap-1">
                   <span
-                    className={`w-2 h-2 rounded-full ${
-                      isConnected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'
-                    }`}
+                    className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'
+                      }`}
                   />
                   {isConnected ? 'متصل لحظياً' : 'غير متصل'}
                 </span>
@@ -400,9 +398,8 @@ export const DashboardPage: React.FC = () => {
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-5">
         <div
-          className={`grid ${
-            isAdmin ? 'grid-cols-4' : 'grid-cols-3'
-          } gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm mb-5`}
+          className={`grid ${isAdmin ? 'grid-cols-4' : 'grid-cols-3'
+            } gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm mb-5`}
         >
           <button type="button" onClick={() => setActiveTab('search')} className={tabClass('search')}>
             🤖 المساعد الذكي
@@ -417,11 +414,10 @@ export const DashboardPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setActiveTab('team')}
-              className={`py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition ${
-                activeTab === 'team'
+              className={`py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition ${activeTab === 'team'
                   ? 'bg-indigo-600 text-white shadow'
                   : 'text-indigo-700 hover:bg-indigo-50'
-              }`}
+                }`}
             >
               👥 الفريق
             </button>
@@ -443,9 +439,8 @@ export const DashboardPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleVoiceSearch}
-                    className={`shrink-0 rounded-xl px-3 text-lg ${
-                      isListening ? 'bg-rose-100 text-rose-700 animate-pulse' : 'bg-slate-100 text-slate-700'
-                    }`}
+                    className={`shrink-0 rounded-xl px-3 text-lg ${isListening ? 'bg-rose-100 text-rose-700 animate-pulse' : 'bg-slate-100 text-slate-700'
+                      }`}
                     aria-label="بحث صوتي"
                   >
                     🎙️
@@ -538,7 +533,10 @@ export const DashboardPage: React.FC = () => {
         {activeTab === 'add' && (
           <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-sm">
             {isAdmin && (
-              <ExcelImport onComplete={() => setActiveTab('inventory')} />
+              <ExcelImport
+                properties={properties}
+                onComplete={() => setActiveTab('inventory')}
+              />
             )}
             <h2 className="text-base font-bold mb-4">إضافة وحدة عقارية</h2>
             <form onSubmit={handleCreateProperty} className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -546,11 +544,10 @@ export const DashboardPage: React.FC = () => {
                 type="button"
                 onClick={handleVoiceDictateProperty}
                 disabled={isDictatingProp || parsingVoiceProp}
-                className={`sm:col-span-2 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                  isDictatingProp
+                className={`sm:col-span-2 px-3.5 py-2 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition ${isDictatingProp
                     ? 'bg-rose-600 text-white animate-pulse'
                     : 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm'
-                } disabled:cursor-not-allowed disabled:opacity-50`}
+                  } disabled:cursor-not-allowed disabled:opacity-50`}
               >
                 🎙️{' '}
                 {isDictatingProp
