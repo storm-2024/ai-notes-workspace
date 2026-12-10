@@ -294,3 +294,67 @@ export const getMe = async (
         next(error);
     }
 };
+
+
+/**
+ * 5. جلب قائمة موظفي المكتب الحالي (متاح للمدير Admin فقط)
+ */
+export const getAgents = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const workspaceId = req.user?.workspaceId;
+    if (!workspaceId) {
+      res.status(401).json({ status: 'error', message: 'غير مصرح لك.' });
+      return;
+    }
+
+    const agents = await User.find({ workspaceId }).select('-password').sort({ createdAt: -1 });
+    res.json({ status: 'success', data: agents });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 6. حذف موظف من المكتب (متاح للمدير Admin فقط مع منع حذف نفسه)
+ */
+export const deleteAgent = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const workspaceId = req.user?.workspaceId;
+    const currentUserId = req.user?.userId;
+    const { id } = req.params;
+
+    if (typeof workspaceId !== 'string' || typeof id !== 'string') {
+      res.status(400).json({ status: 'error', message: 'بيانات الطلب غير صالحة.' });
+      return;
+    }
+
+    if (id === currentUserId) {
+      res.status(400).json({
+        status: 'error',
+        message: 'لا يمكنك حذف حساب المدير الخاص بك.',
+      });
+      return;
+    }
+
+    const deleted = await User.findOneAndDelete({ _id: id, workspaceId });
+    if (!deleted) {
+      res.status(404).json({
+        status: 'error',
+        message: 'الموظف غير موجود في مكتبك.',
+      });
+      return;
+    }
+
+    res.json({ status: 'success', message: 'تم حذف حساب الموظف بنجاح.' });
+  } catch (error) {
+    next(error);
+  }
+};

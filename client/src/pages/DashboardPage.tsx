@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { io } from 'socket.io-client';
 import { useAuth } from '../context/AuthContext';
 import { PropertyCard, type PropertyItem } from '../components/PropertyCard';
+import { TeamManagement } from '../components/TeamManagement';
 
 interface SpeechRecognitionResultLike {
   results?: ArrayLike<ArrayLike<{ transcript?: string }>>;
@@ -25,7 +26,7 @@ export const DashboardPage: React.FC = () => {
   const [isConnected, setIsConnected] = useState(false);
   const [properties, setProperties] = useState<PropertyItem[]>([]);
   const [loadingProps, setLoadingProps] = useState(true);
-  const [activeTab, setActiveTab] = useState<'search' | 'inventory' | 'add'>('search');
+  const [activeTab, setActiveTab] = useState<'search' | 'inventory' | 'add' | 'team'>('search');
 
   const [question, setQuestion] = useState('');
   const [maxPrice, setMaxPrice] = useState('');
@@ -276,10 +277,9 @@ export const DashboardPage: React.FC = () => {
 
   const isAdmin = user?.role === 'admin';
   const tabClass = (tab: typeof activeTab) =>
-    `py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition ${
-      activeTab === tab
-        ? 'bg-slate-900 text-white shadow'
-        : 'text-slate-600 hover:bg-slate-100'
+    `py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition ${activeTab === tab
+      ? 'bg-slate-900 text-white shadow'
+      : 'text-slate-600 hover:bg-slate-100'
     }`;
 
   return (
@@ -299,9 +299,8 @@ export const DashboardPage: React.FC = () => {
                 <span>•</span>
                 <span className="inline-flex items-center gap-1">
                   <span
-                    className={`w-2 h-2 rounded-full ${
-                      isConnected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'
-                    }`}
+                    className={`w-2 h-2 rounded-full ${isConnected ? 'bg-emerald-400 animate-pulse' : 'bg-rose-500'
+                      }`}
                   />
                   {isConnected ? 'متصل لحظياً' : 'غير متصل'}
                 </span>
@@ -320,7 +319,7 @@ export const DashboardPage: React.FC = () => {
       </header>
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 py-5">
-        <div className="grid grid-cols-3 gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm mb-5">
+        <div className={`grid ${isAdmin ? 'grid-cols-4' : 'grid-cols-3'} gap-2 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-sm mb-5`}>
           <button type="button" onClick={() => setActiveTab('search')} className={tabClass('search')}>
             🤖 المساعد الذكي
           </button>
@@ -330,6 +329,19 @@ export const DashboardPage: React.FC = () => {
           <button type="button" onClick={() => setActiveTab('add')} className={tabClass('add')}>
             ➕ إضافة وحدة
           </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('team')}
+              className={`py-2.5 px-2 rounded-xl text-xs sm:text-sm font-bold transition ${
+                activeTab === 'team'
+                  ? 'bg-indigo-600 text-white shadow'
+                  : 'text-indigo-700 hover:bg-indigo-50'
+              }`}
+            >
+              👥 الفريق
+            </button>
+          )}
         </div>
 
         {activeTab === 'search' && (
@@ -347,9 +359,8 @@ export const DashboardPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleVoiceSearch}
-                    className={`shrink-0 rounded-xl px-3 text-lg ${
-                      isListening ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'
-                    }`}
+                    className={`shrink-0 rounded-xl px-3 text-lg ${isListening ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'
+                      }`}
                     aria-label="بحث صوتي"
                   >
                     🎙️
@@ -463,6 +474,8 @@ export const DashboardPage: React.FC = () => {
             </form>
           </section>
         )}
+
+        {activeTab === 'team' && isAdmin && <TeamManagement />}
       </main>
     </div>
   );

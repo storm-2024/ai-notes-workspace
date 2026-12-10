@@ -5,6 +5,8 @@ import {
   login,
   addAgent,
   getMe,
+  getAgents,
+  deleteAgent
 } from '../controllers/authController.ts';
 import { protect, restrictToAdmin } from '../middlewares/authMiddleware.ts';
 
@@ -23,6 +25,8 @@ const authLimiter = rateLimit({
 router.post('/register', authLimiter, registerWorkspace);
 router.post('/login', authLimiter, login);
 router.get('/me', protect, getMe);
+router.get('/agents', protect, restrictToAdmin, getAgents);
 router.post('/agents', protect, restrictToAdmin, addAgent);
+router.delete('/agents/:id', protect, restrictToAdmin, deleteAgent);
 
 export default router;
