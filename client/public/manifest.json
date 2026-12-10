@@ -1,6 +1,14 @@
 {
   "short_name": "عقاري AI",
   "name": "منصة إدارة الوحدات العقارية الذكية",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "type": "image/svg+xml",
+      "sizes": "any",
+      "purpose": "any maskable"
+    }
+  ],
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f172a",
