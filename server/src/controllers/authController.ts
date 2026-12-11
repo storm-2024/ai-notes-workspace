@@ -1,8 +1,10 @@
 import type { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import  crypto  from 'node:crypto';
 import { Workspace } from '../models/Workspace.ts';
 import { User } from '../models/User.ts';
 import type { AuthPayload } from '../middlewares/authMiddleware.ts';
+import { sendResetOtpEmail } from '../services/emailService.ts';
 
 // دالة مساعدة لتوليد توكين JWT
 const signToken = (payload: AuthPayload): string => {
@@ -354,6 +356,101 @@ export const deleteAgent = async (
     }
 
     res.json({ status: 'success', message: 'تم حذف حساب الموظف بنجاح.' });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+/**
+ * 8. طلب رمز استعادة كلمة المرور عبر Gmail (OTP)
+ */
+export const forgotPassword = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { email } = req.body;
+    if (!isCleanString(email)) {
+      res.status(400).json({ status: 'error', message: 'يرجى إدخال البريد الإلكتروني.' });
+      return;
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase().trim() });
+    // لأسباب أمنية، نعيد نفس الرسالة حتى لو لم يكن البريد مسجلاً (منع كشف الحسابات)
+    if (!user) {
+      res.json({
+        status: 'success',
+        message: 'إذا كان البريد مسجلاً لدينا، فقد تم إرسال رمز التحقق إليه.',
+      });
+      return;
+    }
+
+    // توليد رمز من 6 أرقام وتشفيره قبل الحفظ
+    const otp = String(crypto.randomInt(100000, 999999));
+    user.resetOtpHash = crypto.createHash('sha256').update(otp).digest('hex');
+    user.resetOtpExpires = new Date(Date.now() + 10 * 60 * 1000); // صالح 10 دقائق
+    await user.save({ validateBeforeSave: false });
+
+    await sendResetOtpEmail(user.email, otp);
+
+    res.json({
+      status: 'success',
+      message: 'تم إرسال رمز التحقق المكون من 6 أرقام إلى بريدك الإلكتروني.',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 9. التحقق من الرمز وتعيين كلمة المرور الجديدة
+ */
+export const resetPassword = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { email, otp, newPassword } = req.body;
+    if (!isCleanString(email) || !isCleanString(otp) || !isCleanString(newPassword)) {
+      res.status(400).json({ status: 'error', message: 'يرجى ملء جميع الحقول المطلوبة.' });
+      return;
+    }
+
+    if (!isStrongPassword(newPassword)) {
+      res.status(400).json({
+        status: 'error',
+        message: 'كلمة المرور الجديدة يجب أن تكون 8 خانات حروف وأرقام على الأقل.',
+      });
+      return;
+    }
+
+    const otpHash = crypto.createHash('sha256').update(otp.trim()).digest('hex');
+    const user = await User.findOne({
+      email: email.toLowerCase().trim(),
+      resetOtpHash: otpHash,
+      resetOtpExpires: { $gt: new Date() },
+    });
+
+    if (!user) {
+      res.status(400).json({
+        status: 'error',
+        message: 'رمز التحقق غير صحيح أو انتهت صلاحيته.',
+      });
+      return;
+    }
+
+    user.password = newPassword;
+    user.resetOtpHash = undefined;
+    user.resetOtpExpires = undefined;
+    await user.save();
+
+    res.json({
+      status: 'success',
+      message: 'تم تغيير كلمة المرور بنجاح! يمكنك تسجيل الدخول الآن.',
+    });
   } catch (error) {
     next(error);
   }

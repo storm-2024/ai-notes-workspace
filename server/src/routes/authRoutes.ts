@@ -6,7 +6,9 @@ import {
   addAgent,
   getMe,
   getAgents,
-  deleteAgent
+  deleteAgent,
+  forgotPassword,
+  resetPassword
 } from '../controllers/authController.ts';
 import { protect, restrictToAdmin } from '../middlewares/authMiddleware.ts';
 
@@ -28,5 +30,6 @@ router.get('/me', protect, getMe);
 router.get('/agents', protect, restrictToAdmin, getAgents);
 router.post('/agents', protect, restrictToAdmin, addAgent);
 router.delete('/agents/:id', protect, restrictToAdmin, deleteAgent);
-
+router.post('/forgot-password', authLimiter, forgotPassword);
+router.post('/reset-password', authLimiter, resetPassword);
 export default router;

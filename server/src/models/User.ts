@@ -7,6 +7,8 @@ export interface IUser extends Document {
   password: string;
   role: 'admin' | 'agent';
   workspaceId: mongoose.Types.ObjectId;
+  resetOtpHash?: string | undefined;
+  resetOtpExpires?: Date | undefined;
   comparePassword(candidatePassword: string): Promise<boolean>;
   createdAt: Date;
   updatedAt: Date;
@@ -42,6 +44,14 @@ const UserSchema = new Schema<IUser>(
       ref: 'Workspace',
       required: true,
       index: true,
+    },
+    resetOtpHash: {
+      type: String,
+      select: false,
+    },
+    resetOtpExpires: {
+      type: Date,
+      select: false,
     },
   },
   { timestamps: true }
