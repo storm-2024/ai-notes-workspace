@@ -4,7 +4,7 @@ import  crypto  from 'node:crypto';
 import { Workspace } from '../models/Workspace.ts';
 import { User } from '../models/User.ts';
 import type { AuthPayload } from '../middlewares/authMiddleware.ts';
-import { sendResetOtpEmail } from '../services/emailService.ts';
+import { sendRenewalEmails, sendResetOtpEmail, sendSupportTicketEmail } from '../services/emailService.ts';
 
 // دالة مساعدة لتوليد توكين JWT
 const signToken = (payload: AuthPayload): string => {
@@ -155,6 +155,8 @@ export const login = async (
         if (new Date() > new Date(workspace.expiresAt)) {
             res.status(403).json({
                 status: 'error',
+                code: 'SUBSCRIPTION_EXPIRED',
+                workspaceName: workspace.name,
                 message: 'انتهت الفترة التجريبية أو الاشتراك الشهري للمكتب، يرجى التجديد للمتابعة.',
             });
             return;
@@ -450,6 +452,86 @@ export const resetPassword = async (
     res.json({
       status: 'success',
       message: 'تم تغيير كلمة المرور بنجاح! يمكنك تسجيل الدخول الآن.',
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+
+/**
+ * 10. طلب تجديد اشتراك وإرسال رقم محفظة فودافون كاش والرقم المرجعي
+ */
+export const requestRenewal = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { email, workspaceName, plan } = req.body;
+    if (!isCleanString(email) || !isCleanString(workspaceName)) {
+      res.status(400).json({ status: 'error', message: 'بيانات المكتب غير مكتملة.' });
+      return;
+    }
+
+    const walletNumber = process.env.VODAFONE_CASH_NUMBER || 'يرجى التواصل مع الإدارة';
+    const referenceId = `REQ-${crypto.randomInt(1000, 9999)}`;
+    const isQuarterly = plan === 'quarterly';
+    const planLabel = isQuarterly ? 'باقة 3 شهور (توفير 250 ج.م)' : 'الباقة الشهرية';
+    const amount = isQuarterly ? 1100 : 450;
+
+    await sendRenewalEmails({
+      referenceId,
+      workspaceName: workspaceName.trim(),
+      clientEmail: email.toLowerCase().trim(),
+      planLabel,
+      amount,
+      walletNumber,
+    });
+
+    res.json({
+      status: 'success',
+      data: {
+        referenceId,
+        walletNumber,
+        planLabel,
+        amount,
+        adminEmail: process.env.BREVO_SENDER_EMAIL || 'the.united.company2030@gmail.com',
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * 11. إرسال رسالة دعم فني أو شكوى أو اقتراح
+ */
+export const sendSupportMessage = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { name, email, category, message } = req.body;
+    if (!isCleanString(name) || !isCleanString(email) || !isCleanString(message)) {
+      res.status(400).json({ status: 'error', message: 'يرجى ملء الاسم والبريد ونص الرسالة.' });
+      return;
+    }
+
+    const ticketId = `SUP-${crypto.randomInt(1000, 9999)}`;
+    await sendSupportTicketEmail({
+      ticketId,
+      senderName: name.trim(),
+      senderEmail: email.toLowerCase().trim(),
+      category: isCleanString(category) ? category.trim() : 'استفسار عام',
+      message: message.trim(),
+    });
+
+    res.json({
+      status: 'success',
+      ticketId,
+      message: `✅ تم إرسال رسالتك بنجاح برقم متابعة (${ticketId})، وأرسلنا نسخة تأكيد إلى بريدك الإلكتروني.`,
     });
   } catch (error) {
     next(error);

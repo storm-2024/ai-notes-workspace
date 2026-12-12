@@ -8,7 +8,9 @@ import {
   getAgents,
   deleteAgent,
   forgotPassword,
-  resetPassword
+  resetPassword,
+  requestRenewal,
+  sendSupportMessage
 } from '../controllers/authController.ts';
 import { protect, restrictToAdmin } from '../middlewares/authMiddleware.ts';
 
@@ -32,4 +34,6 @@ router.post('/agents', protect, restrictToAdmin, addAgent);
 router.delete('/agents/:id', protect, restrictToAdmin, deleteAgent);
 router.post('/forgot-password', authLimiter, forgotPassword);
 router.post('/reset-password', authLimiter, resetPassword);
+router.post('/request-renewal', authLimiter, requestRenewal);
+router.post('/support', authLimiter, sendSupportMessage);
 export default router;
