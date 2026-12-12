@@ -3,7 +3,7 @@
   "name": "منصة إدارة الوحدات العقارية الذكية",
   "icons": [
     {
-      "src": "/icon.svg",
+      "src": "/icons.svg",
       "type": "image/svg+xml",
       "sizes": "any",
       "purpose": "any maskable"
