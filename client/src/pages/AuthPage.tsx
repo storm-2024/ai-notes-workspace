@@ -66,7 +66,7 @@ export const AuthPage: React.FC = () => {
   const { loginSuccess, apiUrl } = useAuth();
   const navigate = useNavigate();
 
-  const switchMode = (newMode: 'login' | 'register' | 'forgot' | 'support' ) => {
+  const switchMode = (newMode: 'login' | 'register' | 'forgot' | 'support') => {
     setMode(newMode);
     setResetStep('request');
     setError('');
@@ -371,7 +371,10 @@ export const AuthPage: React.FC = () => {
               <ol className="list-decimal list-inside space-y-1.5 text-slate-300 leading-relaxed">
                 <li>حوّل المبلغ إلى رقم محفظة فودافون كاش أعلاه.</li>
                 <li>التقط صورة شاشة لإيصال نجاح التحويل أو رسالة التأكيد النصية.</li>
-                <li>أرسل الإيصال مع الرقم المرجعي <strong>({renewalReceipt.referenceId})</strong> إلى بريد الإدارة: <span dir="ltr" className="text-emerald-300">{renewalReceipt.adminEmail}</span></li>
+                <li>
+                  أرسل صورة الإيصال إلى بريد الإدارة: <span dir="ltr" className="text-emerald-300">{renewalReceipt.adminEmail}</span>، واكتب الرقم المرجعي <strong>({renewalReceipt.referenceId})</strong> في <strong>خانة الموضوع (Subject)</strong> لتسريع التفعيل.
+                </li>
+
                 <li>سيتم تفعيل باقة مكتبك يدوياً خلال <strong>24 ساعة كحد أقصى</strong>.</li>
               </ol>
             </div>

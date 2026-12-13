@@ -97,7 +97,7 @@ export const sendRenewalEmails = async (params: {
         <ol style="font-size: 13px; color: #475569; line-height: 1.8;">
           <li>حوّل مبلغ <strong>${params.amount} ج.م</strong> إلى محفظة فودافون كاش الموضحة أعلاه.</li>
           <li>التقط صورة شاشة (Screenshot) لإيصال نجاح التحويل أو رسالة التأكيد النصية.</li>
-          <li>أرسل صورة الإيصال مع ذكر الرقم المرجعي <strong>(${params.referenceId})</strong> بالرد على هذه الرسالة إلى: <strong>${adminEmail}</strong>.</li>
+          <li>أرسل صورة الإيصال عبر البريد إلى: <strong>${adminEmail}</strong>، واكتب الرقم المرجعي <strong>(${params.referenceId})</strong> في <strong>خانة الموضوع (Subject)</strong> وفي نص الرسالة لتسريع التفعيل.</li>
           <li>سيتم مراجعة التحويل وتفعيل اشتراك مكتبك بالكامل خلال <strong>24 ساعة كحد أقصى</strong>.</li>
         </ol>
       </div>
