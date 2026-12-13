@@ -25,6 +25,33 @@ export const AuthPage: React.FC = () => {
   const [expiredInfo, setExpiredInfo] = useState<{ workspaceName: string; email: string } | null>(null);
   const [selectedPlan, setSelectedPlan] = useState<'monthly' | 'quarterly'>('monthly');
   const [renewalReceipt, setRenewalReceipt] = useState<RenewalReceipt | null>(null);
+  // حالة فحص الفترة التجريبية والأيام المتبقية
+  const [accountStatus, setAccountStatus] = useState<'unknown' | 'trial' | 'pro' | 'expired'>('unknown');
+  const [trialDaysLeft, setTrialDaysLeft] = useState<number | null>(null);
+
+  const handleCheckEmailStatus = async (targetEmail: string) => {
+    const cleanEmail = targetEmail.trim();
+    if (!cleanEmail || !cleanEmail.includes('@') || mode !== 'login') {
+      setAccountStatus('unknown');
+      setTrialDaysLeft(null);
+      return;
+    }
+
+    try {
+      const res = await fetch(`${apiUrl}/api/auth/check-status`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail }),
+      });
+      if (!res.ok) return;
+      const data = await res.json();
+      setAccountStatus(data.status || 'unknown');
+      setTrialDaysLeft(typeof data.daysLeft === 'number' ? data.daysLeft : null);
+    } catch {
+      // تجاهل أخطاء الشبكة الصامتة أثناء الكتابة
+    }
+  };
+
 
   // حالة نموذج الدعم الفني والشكاوى والاقتراحات
   const [supportName, setSupportName] = useState('');
@@ -39,13 +66,15 @@ export const AuthPage: React.FC = () => {
   const { loginSuccess, apiUrl } = useAuth();
   const navigate = useNavigate();
 
-  const switchMode = (newMode: 'login' | 'register' | 'forgot' | 'support') => {
+  const switchMode = (newMode: 'login' | 'register' | 'forgot' | 'support' ) => {
     setMode(newMode);
     setResetStep('request');
     setError('');
     setSuccessMsg('');
     setExpiredInfo(null);
     setRenewalReceipt(null);
+    setAccountStatus('unknown');
+    setTrialDaysLeft(null);
   };
 
   const handleAuthSubmit = async (e: React.FormEvent) => {
@@ -276,8 +305,8 @@ export const AuthPage: React.FC = () => {
                   type="button"
                   onClick={() => setSelectedPlan('monthly')}
                   className={`p-3 rounded-xl border text-right transition ${selectedPlan === 'monthly'
-                      ? 'bg-emerald-500/10 border-emerald-500 text-white'
-                      : 'bg-slate-800/60 border-slate-700 text-slate-400'
+                    ? 'bg-emerald-500/10 border-emerald-500 text-white'
+                    : 'bg-slate-800/60 border-slate-700 text-slate-400'
                     }`}
                 >
                   <div className="font-bold text-emerald-400">الباقة الشهرية</div>
@@ -289,8 +318,8 @@ export const AuthPage: React.FC = () => {
                   type="button"
                   onClick={() => setSelectedPlan('quarterly')}
                   className={`p-3 rounded-xl border text-right transition ${selectedPlan === 'quarterly'
-                      ? 'bg-emerald-500/10 border-emerald-500 text-white'
-                      : 'bg-slate-800/60 border-slate-700 text-slate-400'
+                    ? 'bg-emerald-500/10 border-emerald-500 text-white'
+                    : 'bg-slate-800/60 border-slate-700 text-slate-400'
                     }`}
                 >
                   <div className="flex items-center justify-between">
@@ -379,13 +408,22 @@ export const AuthPage: React.FC = () => {
               )}
 
               <div>
-                <label className="block text-xs font-medium text-slate-300 mb-1">البريد الإلكتروني</label>
+                <label className="block text-xs font-medium text-slate-300 mb-1">
+                  البريد الإلكتروني
+                </label>
                 <input
                   type="email"
                   required
                   dir="ltr"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (accountStatus !== 'unknown') {
+                      setAccountStatus('unknown');
+                      setTrialDaysLeft(null);
+                    }
+                  }}
+                  onBlur={(e) => handleCheckEmailStatus(e.target.value)}
                   placeholder="name@agency.com"
                   className="w-full px-3.5 py-3 bg-slate-900 border border-slate-700 rounded-xl text-white text-sm text-left"
                 />
@@ -393,7 +431,9 @@ export const AuthPage: React.FC = () => {
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className="block text-xs font-medium text-slate-300">كلمة المرور (8 خانات حروف وأرقام)</label>
+                  <label className="block text-xs font-medium text-slate-300">
+                    كلمة المرور (8 خانات حروف وأرقام)
+                  </label>
                   {mode === 'login' && (
                     <button
                       type="button"
@@ -416,17 +456,36 @@ export const AuthPage: React.FC = () => {
                 />
               </div>
 
+              {/* شريط تناقص الأيام المتبقية في الفترة التجريبية */}
+              {mode === 'login' && accountStatus === 'trial' && trialDaysLeft !== null && (
+                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs text-center font-semibold">
+                  ⏳ متبقي في فترتك التجريبية المجانية:{' '}
+                  <span className="text-white font-extrabold">
+                    {trialDaysLeft} {trialDaysLeft <= 10 && trialDaysLeft >= 3 ? 'أيام' : 'يوم'}
+                  </span>
+                </div>
+              )}
+
+              {mode === 'login' && accountStatus === 'expired' && (
+                <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-red-300 text-xs text-center font-semibold">
+                  ⚠️ انتهت الفترة التجريبية — اضغط أدناه لعرض خطة التجديد
+                </div>
+              )}
+
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold rounded-xl shadow-lg transition text-sm"
+                className="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold rounded-xl shadow-lg transition text-sm mt-2"
               >
                 {submitting
                   ? 'جاري المعالجة...'
                   : mode === 'register'
                     ? 'إنشاء المكتب وبدء التجربة المجانية (14 يوماً)'
-                    : 'دخول إلى لوحة المبيعات'}
+                    : accountStatus === 'expired' || accountStatus === 'pro'
+                      ? 'الدخول إلى لوحة المبيعات'
+                      : 'الدخول إلى الفترة التجريبية'}
               </button>
+
             </form>
           )}
 

@@ -10,7 +10,8 @@ import {
   forgotPassword,
   resetPassword,
   requestRenewal,
-  sendSupportMessage
+  sendSupportMessage,
+  checkWorkspaceStatus
 } from '../controllers/authController.ts';
 import { protect, restrictToAdmin } from '../middlewares/authMiddleware.ts';
 
@@ -36,4 +37,6 @@ router.post('/forgot-password', authLimiter, forgotPassword);
 router.post('/reset-password', authLimiter, resetPassword);
 router.post('/request-renewal', authLimiter, requestRenewal);
 router.post('/support', authLimiter, sendSupportMessage);
+router.post('/check-status', authLimiter, checkWorkspaceStatus);
+
 export default router;

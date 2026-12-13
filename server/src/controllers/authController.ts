@@ -537,3 +537,54 @@ export const sendSupportMessage = async (
     next(error);
   }
 };
+
+/**
+ * 12. فحص حالة اشتراك المكتب والأيام المتبقية في الفترة التجريبية من شاشة الدخول
+ */
+export const checkWorkspaceStatus = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { email } = req.body;
+    if (!isCleanString(email)) {
+      res.json({ status: 'unknown' });
+      return;
+    }
+
+    const user = await User.findOne({ email: email.toLowerCase().trim() });
+    if (!user) {
+      res.json({ status: 'unknown' });
+      return;
+    }
+
+    const workspace = await Workspace.findById(user.workspaceId);
+    if (!workspace) {
+      res.json({ status: 'unknown' });
+      return;
+    }
+
+    const now = new Date();
+    const expiresAt = new Date(workspace.expiresAt);
+    const diffMs = expiresAt.getTime() - now.getTime();
+    const daysLeft = Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+
+    if (expiresAt < now) {
+      res.json({
+        status: 'expired',
+        daysLeft: 0,
+        workspaceName: workspace.name,
+      });
+      return;
+    }
+
+    res.json({
+      status: workspace.plan === 'pro' ? 'pro' : 'trial',
+      daysLeft,
+      workspaceName: workspace.name,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
