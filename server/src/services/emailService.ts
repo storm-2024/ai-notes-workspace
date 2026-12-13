@@ -4,35 +4,32 @@ const sendBrevoEmail = async (payload: {
   subject: string;
   htmlContent: string;
 }): Promise<void> => {
-  const apiKey = process.env.BREVO_API_KEY;
-  const senderEmail = process.env.BREVO_SENDER_EMAIL;
+  const webhookUrl = process.env.GOOGLE_MAIL_WEBHOOK_URL;
 
-  if (!apiKey || !senderEmail) {
-    throw new Error('إعدادات البريد الإلكتروني (BREVO_API_KEY / BREVO_SENDER_EMAIL) غير مكتملة.');
+  if (!webhookUrl) {
+    throw new Error('رابط خدمة البريد (GOOGLE_MAIL_WEBHOOK_URL) غير مضاف في إعدادات الخادم.');
   }
 
-  const brevoUrl = ['https://api.' + 'brevo.com', 'v3', 'smtp', 'email'].join('/');
-
-  const response = await fetch(brevoUrl, {
+  const response = await fetch(webhookUrl, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'api-key': apiKey,
-      Accept: 'application/json',
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      sender: { name: 'عقاري AI | الإدارة والدعم', email: senderEmail },
-      ...payload,
+      secret: 'Aqari_Mail_Secret_2026',
+      to: payload.to[0]?.email,
+      replyTo: payload.replyTo?.email,
+      subject: payload.subject,
+      htmlContent: payload.htmlContent,
     }),
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(10000),
   });
 
-  if (!response.ok) {
-    const errorData = await response.text();
-    console.error('Brevo API Error:', errorData);
+  const result = await response.json();
+  if (!response.ok || result.status !== 'success') {
+    console.error('Google Mail Webhook Error:', result);
     throw new Error('تعذر إرسال رسالة البريد الإلكتروني حالياً.');
   }
 };
+
 
 export const sendResetOtpEmail = async (toEmail: string, otpCode: string): Promise<void> => {
   await sendBrevoEmail({
