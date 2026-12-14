@@ -1,11 +1,38 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import type { PropertyItem } from './PropertyCard';
+import { mapSmartExcelRows } from '../utils/smartExcelMapper';
 
 interface ExcelImportProps {
   properties: PropertyItem[];
   onComplete: () => void;
 }
+
+// محلل أسطر CSV يدعم النصوص المحاطة بعلامات اقتباس وتحتوي على فواصل داخلية (مثل "5,950,000")
+const parseCsvLine = (line: string): string[] => {
+  const result: string[] = [];
+  let current = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const char = line[i];
+    if (char === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i++;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (char === ',' && !inQuotes) {
+      result.push(current.trim());
+      current = '';
+    } else {
+      current += char;
+    }
+  }
+  result.push(current.trim());
+  return result;
+};
 
 export const ExcelImport: React.FC<ExcelImportProps> = ({ properties, onComplete }) => {
   const { token, apiUrl } = useAuth();
@@ -99,26 +126,28 @@ export const ExcelImport: React.FC<ExcelImportProps> = ({ properties, onComplete
     URL.revokeObjectURL(url);
   };
 
-  // قراءة ملف CSV أو XLSX واستيراده
+  // قراءة أي ملف CSV أو XLSX ومطابقة أعمدته بذكاء
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !token) return;
 
     setImporting(true);
-    setStatusMsg('جاري تحليل الملف...');
+    setStatusMsg('جاري تحليل الملف ومطابقة الحقول تلقائياً...');
 
     try {
-      const rows: Array<Record<string, unknown>> = [];
+      const rawRows: Array<Record<string, unknown>> = [];
 
       if (file.name.toLowerCase().endsWith('.csv')) {
         const text = await file.text();
-        const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
-        const headers = lines[0]?.split(',').map((h) => h.trim()) || [];
+        const lines = text.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim().length > 0);
+        const headers = parseCsvLine(lines[0] || '');
         for (let i = 1; i < lines.length; i++) {
-          const vals = lines[i].split(',').map((v) => v.trim());
+          const vals = parseCsvLine(lines[i]);
           const obj: Record<string, unknown> = {};
-          headers.forEach((h, idx) => (obj[h] = vals[idx] || ''));
-          rows.push(obj);
+          headers.forEach((h, idx) => {
+            if (h) obj[h] = vals[idx] || '';
+          });
+          rawRows.push(obj);
         }
       } else {
         const ExcelJS = await import('exceljs');
@@ -130,31 +159,33 @@ export const ExcelImport: React.FC<ExcelImportProps> = ({ properties, onComplete
         sheet?.eachRow((row, rowNumber) => {
           if (rowNumber === 1) {
             row.eachCell((cell, colNumber) => {
-              headers[colNumber] = String(cell.value || '').trim();
+              headers[colNumber] = String(cell.text || cell.value || '').trim();
             });
           } else {
             const obj: Record<string, unknown> = {};
             row.eachCell((cell, colNumber) => {
               const key = headers[colNumber];
-              if (key) obj[key] = cell.value;
+              if (key) obj[key] = cell.text || cell.value;
             });
-            rows.push(obj);
+            rawRows.push(obj);
           }
         });
       }
 
-      if (rows.length === 0) {
-        setStatusMsg('❌ الملف فارغ.');
+      const normalizedRows = mapSmartExcelRows(rawRows);
+
+      if (normalizedRows.length === 0) {
+        setStatusMsg('❌ لم يتم العثور على وحدات صالحة داخل الملف.');
         setImporting(false);
         return;
       }
 
-      setProgress({ current: 0, total: rows.length });
+      setProgress({ current: 0, total: normalizedRows.length });
       let successCount = 0;
 
-      for (let i = 0; i < rows.length; i++) {
-        const row = rows[i];
-        setProgress({ current: i + 1, total: rows.length });
+      for (let i = 0; i < normalizedRows.length; i++) {
+        const item = normalizedRows[i];
+        setProgress({ current: i + 1, total: normalizedRows.length });
 
         const res = await fetch(`${apiUrl}/api/properties`, {
           method: 'POST',
@@ -163,14 +194,14 @@ export const ExcelImport: React.FC<ExcelImportProps> = ({ properties, onComplete
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
-            title: String(row.title || 'وحدة عقارية'),
-            propertyType: String(row.propertyType || 'apartment'),
-            district: String(row.district || 'غير محدد'),
-            area: Number(row.area) || 100,
-            price: Number(row.price) || 0,
-            status: String(row.status || 'available'),
-            publicDescription: String(row.publicDescription || ''),
-            privateNotes: String(row.privateNotes || ''),
+            title: item.title,
+            propertyType: item.propertyType,
+            district: item.district,
+            area: item.area || 100,
+            price: item.price,
+            status: item.status,
+            publicDescription: item.publicDescription,
+            privateNotes: item.privateNotes,
           }),
         });
 
@@ -178,10 +209,10 @@ export const ExcelImport: React.FC<ExcelImportProps> = ({ properties, onComplete
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }
 
-      setStatusMsg(`✅ تم استيراد وفهرسة ${successCount} من أصل ${rows.length} وحدة بنجاح!`);
+      setStatusMsg(`✅ تم التفريغ الذكي واستيراد ${successCount} من أصل ${normalizedRows.length} وحدة بنجاح!`);
       onComplete();
     } catch {
-      setStatusMsg('❌ حدث خطأ أثناء قراءة الملف، تأكد من مطابقته للقالب.');
+      setStatusMsg('❌ حدث خطأ أثناء قراءة الملف، يرجى التأكد من سلامته.');
     } finally {
       setImporting(false);
       e.target.value = '';
@@ -193,7 +224,7 @@ export const ExcelImport: React.FC<ExcelImportProps> = ({ properties, onComplete
       <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
         <div>
           <h3 className="font-bold text-sm text-slate-900">📊 إدارة المخزون عبر Excel</h3>
-          <p className="text-xs text-slate-500">استيراد الوحدات دفعة واحدة أو تصدير نسخة احتياطية كاملة</p>
+          <p className="text-xs text-slate-500">تفريغ ذكي تلقائي لأي ملف وحدات (عربي أو إنجليزي) وتصدير نسخة احتياطية</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <button
@@ -217,7 +248,7 @@ export const ExcelImport: React.FC<ExcelImportProps> = ({ properties, onComplete
         <span>
           {importing
             ? `جاري استيراد الوحدة ${progress.current} من ${progress.total}...`
-            : '📁 اضغط لاستيراد ملف وحدات (.xlsx أو .csv)'}
+            : '📁 اضغط لاستيراد أي ملف وحدات (.xlsx أو .csv) — مطابقة ذكية تلقائية'}
         </span>
         <input
           type="file"
