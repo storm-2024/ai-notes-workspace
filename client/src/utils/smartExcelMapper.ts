@@ -9,19 +9,38 @@ export interface NormalizedPropertyRow {
   privateNotes: string;
 }
 
+// تحويل الأرقام الهندية (٠١٢٣٤٥٦٧٨٩) إلى إنجليزية (0123456789)
+const toEnglishDigits = (str: string): string => {
+  return str.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+};
+
 const cleanText = (val: unknown): string => {
   if (val === null || val === undefined) return '';
-  return String(val)
+  return toEnglishDigits(String(val))
     .replace(/^["'\s]+|["'\s]+$/g, '')
     .replace(/"""/g, '')
     .trim();
 };
 
-const parseCleanNumber = (val: unknown): number => {
+// تحليل ذكي للأرقام والأسعار (يدعم الفواصل وصيغ "مليون" و "ألف")
+const parseSmartPriceOrArea = (val: unknown, isPrice = false): number => {
   if (typeof val === 'number') return Number.isFinite(val) ? val : 0;
-  const cleaned = cleanText(val).replace(/[^\d.]/g, '');
-  const num = parseFloat(cleaned);
-  return Number.isFinite(num) ? num : 0;
+  const text = cleanText(val).toLowerCase();
+  if (!text) return 0;
+
+  let multiplier = 1;
+  if (isPrice) {
+    if (text.includes('مليون') || text.includes('million') || /\bm\b/.test(text)) {
+      multiplier = 1_000_000;
+    } else if (text.includes('ألف') || text.includes('الف') || text.includes('thousand') || /\bk\b/.test(text)) {
+      multiplier = 1_000;
+    }
+  }
+
+  // استخراج أول رقم عشري صالح بعد إزالة الفواصل والنصوص
+  const normalizedNumStr = text.replace(/,/g, '').match(/(\d+(\.\d+)?)/)?.[0] || '0';
+  const num = parseFloat(normalizedNumStr);
+  return Number.isFinite(num) ? Math.round(num * multiplier) : 0;
 };
 
 const normalizePropertyType = (val: string): 'apartment' | 'villa' | 'commercial' | 'land' => {
@@ -87,12 +106,14 @@ export const mapSmartExcelRows = (rawRows: Record<string, unknown>[]): Normalize
         findColumnValue(row, ['district', 'location', 'area_name', 'المنطقة', 'الحي', 'المكان', 'الموقع']) ||
         'غير محدد';
 
-      const area = parseCleanNumber(
-        findColumnValue(row, ['area', 'sqm', 'size', 'المساحة', 'المساحه', 'المتر', 'م²'])
+      const area = parseSmartPriceOrArea(
+        findColumnValue(row, ['area', 'sqm', 'size', 'المساحة', 'المساحه', 'المتر', 'م²']),
+        false
       );
 
-      const price = parseCleanNumber(
-        findColumnValue(row, ['price', 'amount', 'السعر المعلن', 'السعر', 'القيمة', 'المطلوب'])
+      const price = parseSmartPriceOrArea(
+        findColumnValue(row, ['price', 'amount', 'السعر المعلن', 'السعر', 'القيمة', 'المطلوب']),
+        true
       );
 
       const rawStatus = findColumnValue(row, ['status', 'الحالة', 'الحاله', 'وضع الوحدة']);

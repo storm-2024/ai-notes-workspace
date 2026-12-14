@@ -8,7 +8,6 @@ interface ExcelImportProps {
   onComplete: () => void;
 }
 
-// محلل أسطر CSV يدعم النصوص المحاطة بعلامات اقتباس وتحتوي على فواصل داخلية (مثل "5,950,000")
 const parseCsvLine = (line: string): string[] => {
   const result: string[] = [];
   let current = '';
@@ -34,13 +33,23 @@ const parseCsvLine = (line: string): string[] => {
   return result;
 };
 
+// بصمة موحدة للوحدة لمنع تكرار الاستيراد مرتين بالخطأ
+const buildPropertyFingerprint = (p: {
+  title: string;
+  district: string;
+  area: number;
+  price: number;
+}): string => {
+  return `${p.title.trim().toLowerCase()}|${p.district.trim().toLowerCase()}|${Number(p.area) || 0}|${Number(p.price) || 0}`;
+};
+
 export const ExcelImport: React.FC<ExcelImportProps> = ({ properties, onComplete }) => {
   const { token, apiUrl } = useAuth();
   const [importing, setImporting] = useState(false);
   const [progress, setProgress] = useState({ current: 0, total: 0 });
   const [statusMsg, setStatusMsg] = useState('');
 
-  // تحميل قالب Excel (.xlsx) نموذجي للاستيراد
+  // تحميل قالب Excel (.xlsx) موحّد بـ 8 أعمدة كاملة
   const handleDownloadTemplate = async () => {
     const ExcelJS = await import('exceljs');
     const workbook = new ExcelJS.Workbook();
@@ -52,6 +61,7 @@ export const ExcelImport: React.FC<ExcelImportProps> = ({ properties, onComplete
       { header: 'district', key: 'district', width: 18 },
       { header: 'area', key: 'area', width: 12 },
       { header: 'price', key: 'price', width: 15 },
+      { header: 'status', key: 'status', width: 14 },
       { header: 'publicDescription', key: 'publicDescription', width: 45 },
       { header: 'privateNotes', key: 'privateNotes', width: 40 },
     ];
@@ -62,6 +72,7 @@ export const ExcelImport: React.FC<ExcelImportProps> = ({ properties, onComplete
       district: 'حي الأزهر',
       area: 150,
       price: 1850000,
+      status: 'available',
       publicDescription: 'الدور الرابع، 3 غرف نوم، تشطيب سوبر لوكس، أسانسير يعمل',
       privateNotes: 'أقل سعر 1750000 كاش - المالك أ. محمود 01000000000',
     });
@@ -126,7 +137,7 @@ export const ExcelImport: React.FC<ExcelImportProps> = ({ properties, onComplete
     URL.revokeObjectURL(url);
   };
 
-  // قراءة أي ملف CSV أو XLSX ومطابقة أعمدته بذكاء
+  // قراءة أي ملف CSV أو XLSX ومطابقة أعمدته بذكاء مع منع التكرار
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || !token) return;
@@ -180,12 +191,29 @@ export const ExcelImport: React.FC<ExcelImportProps> = ({ properties, onComplete
         return;
       }
 
-      setProgress({ current: 0, total: normalizedRows.length });
+      // تصفية الوحدات المكررة الموجودة مسبقاً في المخزون أو داخل الملف نفسه
+      const existingFingerprints = new Set(properties.map(buildPropertyFingerprint));
+      const uniqueRows = normalizedRows.filter((row) => {
+        const fp = buildPropertyFingerprint(row);
+        if (existingFingerprints.has(fp)) return false;
+        existingFingerprints.add(fp);
+        return true;
+      });
+
+      const skippedDuplicates = normalizedRows.length - uniqueRows.length;
+
+      if (uniqueRows.length === 0) {
+        setStatusMsg(`⚠️ جميع الوحدات (${normalizedRows.length}) موجودة بالفعل في مخزونك، تم تخطي التكرار.`);
+        setImporting(false);
+        return;
+      }
+
+      setProgress({ current: 0, total: uniqueRows.length });
       let successCount = 0;
 
-      for (let i = 0; i < normalizedRows.length; i++) {
-        const item = normalizedRows[i];
-        setProgress({ current: i + 1, total: normalizedRows.length });
+      for (let i = 0; i < uniqueRows.length; i++) {
+        const item = uniqueRows[i];
+        setProgress({ current: i + 1, total: uniqueRows.length });
 
         const res = await fetch(`${apiUrl}/api/properties`, {
           method: 'POST',
@@ -209,7 +237,8 @@ export const ExcelImport: React.FC<ExcelImportProps> = ({ properties, onComplete
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }
 
-      setStatusMsg(`✅ تم التفريغ الذكي واستيراد ${successCount} من أصل ${normalizedRows.length} وحدة بنجاح!`);
+      const dupNote = skippedDuplicates > 0 ? ` (تم تخطي ${skippedDuplicates} وحدة مكررة)` : '';
+      setStatusMsg(`✅ تم التفريغ الذكي واستيراد ${successCount} من أصل ${uniqueRows.length} وحدة بنجاح!${dupNote}`);
       onComplete();
     } catch {
       setStatusMsg('❌ حدث خطأ أثناء قراءة الملف، يرجى التأكد من سلامته.');
@@ -224,7 +253,7 @@ export const ExcelImport: React.FC<ExcelImportProps> = ({ properties, onComplete
       <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
         <div>
           <h3 className="font-bold text-sm text-slate-900">📊 إدارة المخزون عبر Excel</h3>
-          <p className="text-xs text-slate-500">تفريغ ذكي تلقائي لأي ملف وحدات (عربي أو إنجليزي) وتصدير نسخة احتياطية</p>
+          <p className="text-xs text-slate-500">تفريغ ذكي تلقائي لأي ملف وحدات (عربي أو إنجليزي) مع منع التكرار</p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <button
@@ -250,16 +279,27 @@ export const ExcelImport: React.FC<ExcelImportProps> = ({ properties, onComplete
             ? `جاري استيراد الوحدة ${progress.current} من ${progress.total}...`
             : '📁 اضغط لاستيراد أي ملف وحدات (.xlsx أو .csv) — مطابقة ذكية تلقائية'}
         </span>
+        {statusMsg && (
+          <span className="block mt-2 text-xs font-medium text-slate-700" role="status">
+            {statusMsg}
+          </span>
+        )}
+        {importing && progress.total > 0 && (
+          <span className="block mt-2 h-1.5 overflow-hidden rounded-full bg-emerald-100">
+            <span
+              className="block h-full bg-emerald-500 transition-all"
+              style={{ width: `${(progress.current / progress.total) * 100}%` }}
+            />
+          </span>
+        )}
         <input
           type="file"
           accept=".xlsx,.csv"
-          disabled={importing}
-          onChange={handleFileUpload}
           className="hidden"
+          onChange={handleFileUpload}
+          disabled={importing}
         />
       </label>
-
-      {statusMsg && <p className="mt-2.5 text-xs font-bold text-center text-slate-800">{statusMsg}</p>}
     </div>
   );
 };
