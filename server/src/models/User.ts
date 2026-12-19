@@ -1,12 +1,11 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import bcrypt from 'bcryptjs';
-import { USER_ROLES, type UserRole } from '#shared/contracts.ts';
 
 export interface IUser extends Document {
   name: string;
   email: string;
   password: string;
-  role: UserRole;
+  role: 'admin' | 'agent';
   workspaceId: mongoose.Types.ObjectId;
   resetOtpHash?: string | undefined;
   resetOtpExpires?: Date | undefined;
@@ -37,7 +36,7 @@ const UserSchema = new Schema<IUser>(
     },
     role: {
       type: String,
-      enum: USER_ROLES,
+      enum: ['admin', 'agent'],
       default: 'agent',
     },
     workspaceId: {

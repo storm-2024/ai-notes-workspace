@@ -1,12 +1,10 @@
-import type { PropertyType, PropertyStatus } from '@shared/contracts';
-
 export interface NormalizedPropertyRow {
   title: string;
-  propertyType: PropertyType;
+  propertyType: 'apartment' | 'villa' | 'commercial' | 'land';
   district: string;
   area: number;
   price: number;
-  status: PropertyStatus;
+  status: 'available' | 'reserved' | 'sold';
   publicDescription: string;
   privateNotes: string;
 }
@@ -45,7 +43,7 @@ const parseSmartPriceOrArea = (val: unknown, isPrice = false): number => {
   return Number.isFinite(num) ? Math.round(num * multiplier) : 0;
 };
 
-const normalizePropertyType = (val: string): PropertyType => {
+const normalizePropertyType = (val: string): 'apartment' | 'villa' | 'commercial' | 'land' => {
   const v = val.toLowerCase();
   if (v.includes('villa') || v.includes('فيل') || v.includes('توين') || v.includes('تاون') || v.includes('شاليه')) {
     return 'villa';
@@ -68,7 +66,7 @@ const normalizePropertyType = (val: string): PropertyType => {
   return 'apartment';
 };
 
-const normalizeStatus = (val: string): PropertyStatus => {
+const normalizeStatus = (val: string): 'available' | 'reserved' | 'sold' => {
   const v = val.toLowerCase();
   if (v.includes('reserved') || v.includes('محجوز') || v.includes('حجز') || v.includes('عربون')) {
     return 'reserved';

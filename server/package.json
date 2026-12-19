@@ -10,9 +10,6 @@
   "author": "",
   "license": "ISC",
   "type": "module",
-  "imports": {
-    "#shared/*": "../shared/*"
-  },
   "dependencies": {
     "@google/genai": "^3.3.0",
     "bcryptjs": "^3.0.3",

@@ -1,12 +1,11 @@
 import type { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { Workspace } from '../models/Workspace.ts';
-import type { UserRole } from '#shared/contracts.ts';
 
 export interface AuthPayload {
   userId: string;
   workspaceId: string;
-    role: UserRole;
+  role: 'admin' | 'agent';
 }
 
 // توسيع واجهة Request في Express لتشمل بيانات المستخدم المصادق عليه

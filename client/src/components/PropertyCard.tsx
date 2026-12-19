@@ -1,14 +1,13 @@
 import React, { useState } from 'react';
-import type { PropertyType, PropertyStatus } from '@shared/contracts';
 
 export interface PropertyItem {
   _id: string;
   title: string;
-  propertyType: PropertyType;
+  propertyType: 'apartment' | 'villa' | 'commercial' | 'land' | 'other';
   district: string;
   area: number;
   price: number;
-  status: PropertyStatus;
+  status: 'available' | 'reserved' | 'sold';
   publicDescription: string;
   privateNotes: string;
   imageUrls?: string[];
@@ -21,12 +20,12 @@ interface PropertyCardProps {
   workspaceName: string;
   isAdmin: boolean;
   showScore?: boolean;
-  onStatusChange: (id: string, status: PropertyStatus) => void;
+  onStatusChange: (id: string, status: 'available' | 'reserved' | 'sold') => void;
   onEdit?: (prop: PropertyItem) => void;
   onDelete: (id: string) => void;
 }
 
-const PROPERTY_TYPE_LABELS: Record<PropertyType, string>  = {
+const PROPERTY_TYPE_LABELS: Record<string, string> = {
   apartment: 'شقة',
   villa: 'فيلا',
   commercial: 'تجاري / إداري',
@@ -34,7 +33,7 @@ const PROPERTY_TYPE_LABELS: Record<PropertyType, string>  = {
   other: 'أخرى',
 };
 
-const STATUS_BADGES: Record<PropertyStatus, { label: string; classes: string }> = {
+const STATUS_BADGES: Record<string, { label: string; classes: string }> = {
   available: { label: 'متاح', classes: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
   reserved: { label: 'محجوز', classes: 'bg-amber-100 text-amber-800 border-amber-200' },
   sold: { label: 'تم البيع', classes: 'bg-rose-100 text-rose-800 border-rose-200' },
@@ -210,7 +209,7 @@ export const PropertyCard: React.FC<PropertyCardProps> = ({
           <select
             value={prop.status}
             onChange={(event) =>
-                onStatusChange(prop._id, event.target.value as PropertyStatus)
+              onStatusChange(prop._id, event.target.value as 'available' | 'reserved' | 'sold')
             }
             aria-label="تغيير حالة الوحدة"
             className="py-2 px-2.5 bg-slate-100 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none"

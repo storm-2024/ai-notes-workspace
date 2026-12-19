@@ -1,21 +1,14 @@
 import mongoose, { Document, Schema } from 'mongoose';
-import {
-  PROPERTY_TYPES,
-  PROPERTY_STATUSES,
-  EMBEDDING_DIMENSIONS,
-  type PropertyType,
-  type PropertyStatus,
-} from '#shared/contracts.ts';
 
 export interface IProperty extends Document {
   workspaceId: mongoose.Types.ObjectId;
   createdBy: mongoose.Types.ObjectId;
   title: string;
-  propertyType: PropertyType;
+  propertyType: 'apartment' | 'villa' | 'commercial' | 'land' | 'other';
   district: string;
   area: number;
   price: number;
-  status: PropertyStatus;
+  status: 'available' | 'reserved' | 'sold';
   publicDescription: string;
   privateNotes: string;
   imageUrls: string[];
@@ -44,7 +37,7 @@ const PropertySchema = new Schema<IProperty>(
     },
     propertyType: {
       type: String,
-      enum: PROPERTY_TYPES,
+      enum: ['apartment', 'villa', 'commercial', 'land', 'other'],
       default: 'apartment',
     },
     district: {
@@ -66,7 +59,7 @@ const PropertySchema = new Schema<IProperty>(
     },
     status: {
       type: String,
-      enum: PROPERTY_STATUSES,
+      enum: ['available', 'reserved', 'sold'],
       default: 'available',
       index: true,
     },
@@ -94,10 +87,6 @@ const PropertySchema = new Schema<IProperty>(
       type: [Number],
       required: true,
       select: false,
-      validate: {
-        validator: (val: number[]) => val.length === EMBEDDING_DIMENSIONS,
-        message: `المتجه الرياضي يجب أن يتكون من ${EMBEDDING_DIMENSIONS} بُعداً`,
-      },
     },
   },
   { timestamps: true }

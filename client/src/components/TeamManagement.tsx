@@ -1,12 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import type { UserRole } from '@shared/contracts';
 
 interface AgentItem {
   _id: string;
   name: string;
   email: string;
-  role: UserRole;
+  role: 'admin' | 'agent';
   createdAt: string;
 }
 

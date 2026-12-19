@@ -5,9 +5,6 @@ import { PropertyCard, type PropertyItem } from '../components/PropertyCard';
 import { TeamManagement } from '../components/TeamManagement';
 import { ExcelImport } from '../components/ExcelImport';
 import { uploadPropertyImage } from '../services/imageStorageService';
-import { MAX_PROPERTY_IMAGES, type PropertyType, type PropertyStatus } from '@shared/contracts';
-
-
 
 interface SpeechRecognitionResultLike {
   results?: ArrayLike<ArrayLike<{ transcript?: string }>>;
@@ -26,6 +23,7 @@ interface SpeechRecognitionLike {
 type SpeechRecognitionConstructor = new () => SpeechRecognitionLike;
 type ActiveTab = 'search' | 'inventory' | 'add' | 'team';
 
+const MAX_PROPERTY_IMAGES = 6;
 
 export const DashboardPage: React.FC = () => {
   const { token, user, workspace, logout, apiUrl } = useAuth();
@@ -47,7 +45,9 @@ export const DashboardPage: React.FC = () => {
 
   const [editingPropertyId, setEditingPropertyId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
-  const [propertyType, setPropertyType] = useState<PropertyType>('apartment');
+  const [propertyType, setPropertyType] = useState<
+    'apartment' | 'villa' | 'commercial' | 'land' | 'other'
+  >('apartment');
   const [district, setDistrict] = useState('');
   const [area, setArea] = useState('');
   const [price, setPrice] = useState('');
@@ -385,7 +385,7 @@ export const DashboardPage: React.FC = () => {
 
   const handleStatusChange = async (
     id: string,
-    newStatus: PropertyStatus
+    newStatus: 'available' | 'reserved' | 'sold'
   ) => {
     if (!token) return;
     try {
