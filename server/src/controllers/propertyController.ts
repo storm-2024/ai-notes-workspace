@@ -4,7 +4,7 @@ import { Property } from '../models/Property.ts';
 import { Workspace } from '../models/Workspace.ts';
 import { generateEmbedding, generateAnswer, extractStructuredJson } from '../services/aiService.ts';
 import { getIO } from '../config/socket.ts';
-import { MAX_PROPERTY_IMAGES, PROPERTY_TYPES } from '@shared/contracts';
+import { MAX_PROPERTY_IMAGES, PROPERTY_TYPES } from '#shared/contracts.ts';
 
 
 const DAILY_TRIAL_QUERY_LIMIT = 50;

@@ -1,7 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { Workspace } from '../models/Workspace.ts';
-import type { UserRole } from '@shared/contracts';
+import type { UserRole } from '#shared/contracts.ts';
 
 export interface AuthPayload {
   userId: string;
