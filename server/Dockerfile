@@ -4,13 +4,17 @@ FROM node:25-alpine
 WORKDIR /app
 
 # نسخ ملفات الحزم أولاً للاستفادة من التخزين المؤقت (Docker Layer Caching)
-COPY package*.json ./
+COPY server/package*.json ./
+
+# نسخ العقود المشتركة إلى المسار الذي تعتمد عليه dependency بنمط file:
+COPY shared/package.json /shared/package.json
+COPY shared/contracts.ts /shared/contracts.ts
 
 # تثبيت حزم الإنتاج فقط لتقليل حجم الحاوية
 RUN npm install --omit=dev
 
 # نسخ باقي ملفات الكود المصدري
-COPY . .
+COPY server/. .
 
 EXPOSE 5000
 

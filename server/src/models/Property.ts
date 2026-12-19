@@ -5,7 +5,7 @@ import {
   EMBEDDING_DIMENSIONS,
   type PropertyType,
   type PropertyStatus,
-} from '#shared/contracts.ts';
+} from '@shared/contracts';
 
 export interface IProperty extends Document {
   workspaceId: mongoose.Types.ObjectId;

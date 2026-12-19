@@ -1,6 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import bcrypt from 'bcryptjs';
-import { USER_ROLES, type UserRole } from '#shared/contracts.ts';
+import { USER_ROLES, type UserRole } from '@shared/contracts';
 
 export interface IUser extends Document {
   name: string;

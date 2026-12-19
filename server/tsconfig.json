@@ -42,8 +42,7 @@
     "paths": {
       "@shared/*": [
         "../shared/*"
-      ],
-     "#shared/*": ["../shared/*", "../shared/*.ts"]
+      ]
     }
   },
  "include": [
