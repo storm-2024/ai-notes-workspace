@@ -1,10 +1,12 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import type { UserRole } from '@shared/contracts';
 
 export interface UserInfo {
   id: string;
   name: string;
   email: string;
-  role: 'admin' | 'agent';
+  role: UserRole;
+
 }
 
 export interface WorkspaceInfo {

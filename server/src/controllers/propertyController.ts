@@ -4,6 +4,8 @@ import { Property } from '../models/Property.ts';
 import { Workspace } from '../models/Workspace.ts';
 import { generateEmbedding, generateAnswer, extractStructuredJson } from '../services/aiService.ts';
 import { getIO } from '../config/socket.ts';
+import { MAX_PROPERTY_IMAGES, PROPERTY_TYPES } from '#shared/contracts.ts';
+
 
 const DAILY_TRIAL_QUERY_LIMIT = 50;
 
@@ -15,7 +17,7 @@ const sanitizeImageUrls = (rawUrls: unknown): string[] => {
       typeof url === 'string' && /^https:\/\/\S+$/.test(url.trim())
     )
     .map((url) => url.trim())
-    .slice(0, 6);
+    .slice(0, MAX_PROPERTY_IMAGES);
 };
 
 const buildSearchableText = (data: {
@@ -353,7 +355,7 @@ export const parseVoiceProperty = async (
     const prompt = `استخرج بيانات الوحدة العقارية من النص التالي وأعدها بصيغة JSON فقط بدون أي نص إضافي أو علامات markdown:
 {
   "title": "عنوان مختصر وجذاب للوحدة",
-  "propertyType": "apartment أو villa أو commercial أو land أو other",
+  "propertyType": "${PROPERTY_TYPES.join(' أو ')}",
   "district": "اسم الحي أو المنطقة",
   "area": رقم المساحة بالمتر المربع فقط,
   "price": رقم السعر المعلن بالجنيه فقط,
